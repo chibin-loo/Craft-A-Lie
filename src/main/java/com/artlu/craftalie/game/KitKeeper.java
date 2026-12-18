@@ -29,6 +29,8 @@ public final class KitKeeper {
 
     /** Called right before a player dies: take kit items out so they don't drop. */
     public static void beforeDeath(ServerPlayer player) {
+        // The game menu item never drops; it's handed back after respawn.
+        GameItem.removeFrom(player);
         if (!GameManager.isRunning() || !GameManager.isParticipant(player) || !GameSettings.keepKitOnDeath) {
             return;
         }

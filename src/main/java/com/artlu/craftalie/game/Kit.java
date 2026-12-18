@@ -29,7 +29,8 @@ public final class Kit {
      * Adds an invisible tag so we can recognize kit items later (e.g. on death).
      */
     private static ItemStack markKit(ItemStack stack) {
-        CompoundTag tag = new CompoundTag();
+        CustomData existing = stack.get(DataComponents.CUSTOM_DATA);
+        CompoundTag tag = existing != null ? existing.copyTag() : new CompoundTag();
         tag.putBoolean(KIT_TAG, true);
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
         return stack;
@@ -43,6 +44,10 @@ public final class Kit {
     public static void give(ServerPlayer player) {
         if (GameSettings.clearInventoryOnGameStart) {
             player.getInventory().clearContent();
+        }
+        if (GameSettings.kitMode == GameSettings.KitMode.CUSTOM && !CustomKit.isEmpty()) {
+            giveCustom(player);
+            return;
         }
 
         // Tools, in hotbar order from the left
@@ -89,6 +94,28 @@ public final class Kit {
         }
     }
 
+    /** The host's own kit, slot for slot. */
+    private static void giveCustom(ServerPlayer player) {
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack stack = CustomKit.get(slot);
+            if (!stack.isEmpty()) {
+                put(player, slot, markKit(stack.copy()));
+            }
+        }
+        for (int slot = 36; slot < CustomKit.SIZE; slot++) {
+            ItemStack stack = CustomKit.get(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            EquipmentSlot equipment = CustomKit.equipmentFor(slot);
+            ItemStack current = player.getItemBySlot(equipment);
+            if (!current.isEmpty()) {
+                player.getInventory().placeItemBackInInventory(current.copy(), Prediction.SERVER_ONLY);
+            }
+            player.setItemSlot(equipment, markKit(stack.copy()));
+        }
+    }
+
     /** Puts an item in a specific slot, or anywhere free if that slot is taken. */
     private static void put(ServerPlayer player, int slot, ItemStack stack) {
         if (player.getInventory().getItem(slot).isEmpty()) {
@@ -100,7 +127,9 @@ public final class Kit {
 
     /** Tops rockets back up to the configured amount (never gives extra). */
     public static void refreshRockets(ServerPlayer player) {
-        int target = Math.min(GameSettings.rocketCount, 64);
+        int target = GameSettings.kitMode == GameSettings.KitMode.CUSTOM && !CustomKit.isEmpty()
+                ? CustomKit.rocketCount()
+                : Math.min(GameSettings.rocketCount, 64);
         int have = 0;
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
