@@ -47,6 +47,11 @@ public final class Voting {
         return VOTES.containsKey(voter);
     }
 
+    /** Who this player voted for, or null. */
+    public static UUID voteOf(UUID voter) {
+        return VOTES.get(voter);
+    }
+
     public static void cast(UUID voter, UUID target) {
         VOTES.put(voter, target);
     }

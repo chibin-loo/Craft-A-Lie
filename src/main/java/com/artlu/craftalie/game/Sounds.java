@@ -60,8 +60,54 @@ public final class Sounds {
         }
     }
 
-    public static void knockedOut(ServerPlayer player) {
-        play(player, SoundEvents.TOTEM_USE, 0.8f, 1.0f);
+    /** Gathering has a minute (or 30 seconds) left. */
+    public static void timeWarning(MinecraftServer server) {
+        all(server, SoundEvents.NOTE_BLOCK_BELL, 1.0f, 0.8f);
+    }
+
+    /** Show & tell, turn-based: the presenter's cue... */
+    public static void yourTurn(ServerPlayer player) {
+        play(player, SoundEvents.PLAYER_LEVELUP, 0.7f, 1.3f);
+    }
+
+    /** ...and everyone else's. */
+    public static void turnChange(ServerPlayer player) {
+        play(player, SoundEvents.NOTE_BLOCK_HARP, 0.8f, 1.2f);
+    }
+
+    /** Someone readied up (higher) or changed their mind (lower). */
+    public static void ready(ServerPlayer player, boolean ready) {
+        play(player, SoundEvents.NOTE_BLOCK_HAT, 1.0f, ready ? 1.4f : 0.8f);
+    }
+
+    /** A host skipped ahead, or everyone readied up. */
+    public static void skipped(MinecraftServer server) {
+        all(server, SoundEvents.NOTE_BLOCK_XYLOPHONE, 1.0f, 1.0f);
+    }
+
+    /** You were made host or co-host. */
+    public static void becameHost(ServerPlayer player) {
+        send(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.2f);
+    }
+
+    /** Saved something: a custom word, the custom kit. */
+    public static void saved(ServerPlayer player) {
+        send(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.7f, 1.0f);
+    }
+
+    // ---------- Settings menu ----------
+    // Only the person clicking hears these, so they play even with game sounds off.
+
+    public static void uiClick(ServerPlayer player) {
+        send(player, SoundEvents.UI_BUTTON_CLICK, 0.5f, 1.0f);
+    }
+
+    public static void uiTab(ServerPlayer player) {
+        send(player, SoundEvents.UI_BUTTON_CLICK, 0.5f, 1.4f);
+    }
+
+    public static void uiDeny(ServerPlayer player) {
+        send(player, SoundEvents.NOTE_BLOCK_BASS, 0.8f, 0.6f);
     }
 
     // ---------- Plumbing ----------
@@ -82,11 +128,18 @@ public final class Sounds {
         play(player, Holder.direct(sound), volume, pitch);
     }
 
-    /** Plays a sound only this player hears, right at their position. */
     private static void play(ServerPlayer player, Holder<SoundEvent> sound, float volume, float pitch) {
-        if (!GameSettings.soundsEnabled) {
-            return;
+        if (GameSettings.soundsEnabled) {
+            send(player, sound, volume, pitch);
         }
+    }
+
+    private static void send(ServerPlayer player, SoundEvent sound, float volume, float pitch) {
+        send(player, Holder.direct(sound), volume, pitch);
+    }
+
+    /** Plays a sound only this player hears, right at their position. */
+    private static void send(ServerPlayer player, Holder<SoundEvent> sound, float volume, float pitch) {
         player.connection.send(new ClientboundSoundPacket(
                 sound, SoundSource.MASTER,
                 player.getX(), player.getY(), player.getZ(),

@@ -1,5 +1,7 @@
 package com.artlu.craftalie.game;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +26,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 public final class GameManager {
-    private static final int MEETING_X = 0;
-    private static final int MEETING_Z = 0;
     private static final double CIRCLE_RADIUS = 4.0;
 
     private static final Random RANDOM = new Random();
@@ -45,6 +45,12 @@ public final class GameManager {
     private static WordEntry currentWord = null;
     private static UUID imposterId = null;
     private static String imposterName = "nobody";
+
+    /** Show & tell presenting order when taking turns, and whose turn it is (-1 = not taking turns). */
+    private static final List<UUID> TURN_ORDER = new ArrayList<>();
+    private static int turnIndex = -1;
+    /** Players who clicked "ready to move on" during show & tell. */
+    private static final Set<UUID> SKIP_READY = new HashSet<>();
 
     private static int ticksLeft = 0;
     private static int totalTicks = 0;
@@ -75,6 +81,18 @@ public final class GameManager {
 
     // ---------- Starting ----------
 
+    /** Why a game can't start right now, or null if it can. */
+    public static String startProblem(MinecraftServer server) {
+        if (isRunning()) {
+            return "A game is already running.";
+        }
+        int online = server.getPlayerList().getPlayers().size();
+        if (online < GameSettings.minPlayers) {
+            return "Need at least " + GameSettings.minPlayers + " players to start (" + online + " online).";
+        }
+        return null;
+    }
+
     public static void start(MinecraftServer server) {
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
 
@@ -91,9 +109,13 @@ public final class GameManager {
 
         broadcast(server, "Craft-A-Lie has started! " + GameSettings.totalRounds + " rounds — go find something!");
         Sounds.gameStart(server);
+        if (GameSettings.kitMode == GameSettings.KitMode.CUSTOM && CustomKit.isEmpty()) {
+            broadcast(server, "The custom kit is empty, so everyone gets the standard kit this time.");
+        }
         for (ServerPlayer player : players) {
             revealRole(player);
             Kit.give(player);
+            GameItem.give(player);
         }
         startGathering(server);
     }
@@ -109,6 +131,7 @@ public final class GameManager {
 
     private static void startGathering(MinecraftServer server) {
         phase = GamePhase.GATHERING;
+        SKIP_READY.clear();
         startTimer(server, "Round " + round + " — Gather", BossEvent.BossBarColor.GREEN, GameSettings.gatherSeconds);
 
         if (round > 1) {
@@ -142,11 +165,73 @@ public final class GameManager {
 
     private static void startMeeting(MinecraftServer server) {
         phase = GamePhase.MEETING;
-        startTimer(server, "Round " + round + " — Show & tell", BossEvent.BossBarColor.BLUE,
-                GameSettings.meetingSeconds);
+        SKIP_READY.clear();
+        TURN_ORDER.clear();
+        turnIndex = -1;
+
+        if (GameSettings.meetingOrder == GameSettings.MeetingOrder.TURNS) {
+            TURN_ORDER.addAll(onlineParticipantIds(server));
+            Collections.shuffle(TURN_ORDER, RANDOM);
+            List<String> names = TURN_ORDER.stream().map(id -> nameOf(server, id)).toList();
+            broadcast(server, "Show & tell order: " + String.join(" → ", names)
+                    + " (" + formatTime(turnSeconds()) + " each)");
+            startTurn(server, 0);
+        } else {
+            startTimer(server, "Round " + round + " — Show & tell", BossEvent.BossBarColor.BLUE,
+                    GameSettings.meetingSeconds);
+        }
+    }
+
+    /** The show & tell time is shared evenly between everyone presenting (at least 10s each). */
+    private static int turnSeconds() {
+        return Math.max(10, GameSettings.meetingSeconds / Math.max(1, TURN_ORDER.size()));
+    }
+
+    /** Starts the turn at this index, skipping anyone who has left. Ends show & tell after the last turn. */
+    private static void startTurn(MinecraftServer server, int index) {
+        while (index < TURN_ORDER.size() && server.getPlayerList().getPlayer(TURN_ORDER.get(index)) == null) {
+            index++;
+        }
+        if (index >= TURN_ORDER.size()) {
+            endMeeting(server);
+            return;
+        }
+        turnIndex = index;
+        ServerPlayer presenter = server.getPlayerList().getPlayer(TURN_ORDER.get(index));
+        String name = presenter.getName().getString();
+        startTimer(server, "Show & tell — " + name + " (" + (index + 1) + "/" + TURN_ORDER.size() + ")",
+                BossEvent.BossBarColor.BLUE, turnSeconds());
+
+        broadcast(server, "▶ " + name + " is up (" + (index + 1) + "/" + TURN_ORDER.size() + ")");
+        for (ServerPlayer player : onlineParticipants(server)) {
+            if (player == presenter) {
+                ScreenText.title(player,
+                        Component.literal("YOUR TURN").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+                        Component.literal("Show your item and explain it"),
+                        5, 40, 10);
+                Sounds.yourTurn(player);
+            } else {
+                ScreenText.title(player, Component.empty(),
+                        Component.literal(name + " is presenting").withStyle(ChatFormatting.AQUA),
+                        5, 30, 10);
+                Sounds.turnChange(player);
+            }
+        }
+    }
+
+    /** When a show & tell timer runs out: next person's turn, or on to the next part. */
+    private static void nextTurnOrEnd(MinecraftServer server) {
+        if (turnIndex >= 0) {
+            startTurn(server, turnIndex + 1);
+        } else {
+            endMeeting(server);
+        }
     }
 
     private static void endMeeting(MinecraftServer server) {
+        TURN_ORDER.clear();
+        turnIndex = -1;
+        SKIP_READY.clear();
         if (round < GameSettings.totalRounds) {
             round++;
             broadcast(server, "Round " + round + " — same word, go find something new!");
@@ -154,6 +239,130 @@ public final class GameManager {
         } else {
             startVoting(server);
         }
+    }
+
+    // ---------- Skipping ----------
+
+    /**
+     * Host skip. With wholePhase false during turn-based show & tell, only the
+     * current turn is skipped. Returns an error message, or null.
+     */
+    public static String skip(MinecraftServer server, String byName, boolean wholePhase) {
+        switch (phase) {
+            case GATHERING -> {
+                broadcast(server, byName + " skipped ahead to show & tell.");
+                Sounds.skipped(server);
+                endGathering(server);
+            }
+            case MEETING -> {
+                if (!wholePhase && turnIndex >= 0) {
+                    broadcast(server, byName + " skipped " + nameOf(server, TURN_ORDER.get(turnIndex)) + "'s turn.");
+                    Sounds.skipped(server);
+                    startTurn(server, turnIndex + 1);
+                } else {
+                    broadcast(server, byName + " ended show & tell early.");
+                    Sounds.skipped(server);
+                    endMeeting(server);
+                }
+            }
+            case VOTING -> {
+                broadcast(server, byName + " ended the vote early.");
+                Sounds.skipped(server);
+                finishVoting(server);
+            }
+            case GUESSING -> {
+                return "The imposter's guess can't be skipped.";
+            }
+            case WAITING -> {
+                return "No game is running.";
+            }
+        }
+        return null;
+    }
+
+    /** The presenter says they're finished, so the next person goes. */
+    public static String finishTurn(MinecraftServer server, ServerPlayer player) {
+        if (phase != GamePhase.MEETING || turnIndex < 0 || !TURN_ORDER.get(turnIndex).equals(player.getUUID())) {
+            return "It's not your turn to present.";
+        }
+        broadcast(server, player.getName().getString() + " is done presenting.");
+        startTurn(server, turnIndex + 1);
+        return null;
+    }
+
+    /** Toggles "ready to move on" for show & tell. Once everyone's ready, it ends early. */
+    public static String toggleReady(MinecraftServer server, ServerPlayer player) {
+        if (phase != GamePhase.MEETING) {
+            return "You can only skip ahead during show & tell.";
+        }
+        if (!PARTICIPANTS.contains(player.getUUID())) {
+            return "Spectators can't skip.";
+        }
+        boolean nowReady = SKIP_READY.add(player.getUUID());
+        if (!nowReady) {
+            SKIP_READY.remove(player.getUUID());
+        }
+        int online = onlineParticipants(server).size();
+        int ready = readyCount(server);
+        broadcast(server, player.getName().getString() + (nowReady ? " is ready to move on" : " isn't ready any more")
+                + " (" + ready + "/" + online + ")");
+        Sounds.ready(player, nowReady);
+        checkEveryoneReady(server);
+        return null;
+    }
+
+    private static boolean checkEveryoneReady(MinecraftServer server) {
+        List<UUID> online = onlineParticipantIds(server);
+        if (phase == GamePhase.MEETING && !online.isEmpty() && SKIP_READY.containsAll(online)) {
+            broadcast(server, "Everyone's ready, moving on!");
+            Sounds.skipped(server);
+            endMeeting(server);
+            return true;
+        }
+        return false;
+    }
+
+    // ---------- What the menus need to know ----------
+
+    public static int secondsLeft() {
+        return Math.max(0, (ticksLeft + 19) / 20);
+    }
+
+    public static boolean isTakingTurns() {
+        return phase == GamePhase.MEETING && turnIndex >= 0;
+    }
+
+    /** Presenting order (empty when not taking turns). */
+    public static List<UUID> turnOrder() {
+        return Collections.unmodifiableList(TURN_ORDER);
+    }
+
+    public static int turnIndex() {
+        return turnIndex;
+    }
+
+    public static UUID presenter() {
+        return isTakingTurns() ? TURN_ORDER.get(turnIndex) : null;
+    }
+
+    public static boolean isReady(UUID id) {
+        return SKIP_READY.contains(id);
+    }
+
+    public static int readyCount(MinecraftServer server) {
+        return (int) onlineParticipantIds(server).stream().filter(SKIP_READY::contains).count();
+    }
+
+    public static int onlineParticipantCount(MinecraftServer server) {
+        return onlineParticipants(server).size();
+    }
+
+    /** What this player was told at the start: the word, or the imposter's clue. */
+    public static String roleText(ServerPlayer player) {
+        if (currentWord == null) {
+            return "";
+        }
+        return isImposter(player) ? imposterClueText() : currentWord.word();
     }
 
     // ---------- Voting ----------
@@ -313,11 +522,13 @@ public final class GameManager {
         broadcast(server, reason);
         broadcast(server, "The imposter was " + imposterName + ". The word was " + word + ".");
         restoreSpectators(server);
+        GameItem.removeFromEveryone(server);
         reset();
     }
 
     public static void stop(MinecraftServer server) {
         restoreSpectators(server);
+        GameItem.removeFromEveryone(server);
         reset();
         broadcast(server, "Craft-A-Lie has been stopped.");
     }
@@ -342,6 +553,9 @@ public final class GameManager {
         timerLabel = "";
         PARTICIPANTS.clear();
         SPECTATORS.clear();
+        TURN_ORDER.clear();
+        turnIndex = -1;
+        SKIP_READY.clear();
         Voting.clear();
         TIMER_BAR.removeAllPlayers();
     }
@@ -365,29 +579,9 @@ public final class GameManager {
         return true;
     }
 
-    /** Return false to cancel death. Players get "knocked out" instead of dying. */
-    public static boolean allowDeath(ServerPlayer player) {
-        if (!isRunning() || !PARTICIPANTS.contains(player.getUUID())) {
-            return true;
-        }
-        player.setHealth(player.getMaxHealth());
-        player.clearFire();
-        player.resetFallDistance();
-
-        MinecraftServer server = player.level().getServer();
-        if (server != null) {
-            teleportToMeeting(server.overworld(), List.of(player));
-        }
-        ScreenText.title(player,
-                Component.literal("KNOCKED OUT!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
-                Component.literal("Sent back to the meeting spot — you kept your items"),
-                5, 50, 15);
-        Sounds.knockedOut(player);
-        return false;
-    }
-
     public static void onJoin(ServerPlayer player, MinecraftServer server) {
         if (!isRunning()) {
+            GameItem.removeFrom(player); // left over from a game they missed the end of
             return;
         }
         TIMER_BAR.addPlayer(player);
@@ -435,6 +629,16 @@ public final class GameManager {
             return;
         }
 
+        // Keep everyone's game menu item in place (it can be dropped or lost on death)
+        if (server.getTickCount() % 20 == 0) {
+            GameItem.tick(server);
+        }
+
+        // If someone who wasn't ready left, everyone left may be ready now
+        if (phase == GamePhase.MEETING && !SKIP_READY.isEmpty() && checkEveryoneReady(server)) {
+            return;
+        }
+
         // If a voter left, don't keep waiting for them
         if (phase == GamePhase.VOTING) {
             List<UUID> voters = onlineParticipantIds(server);
@@ -456,12 +660,17 @@ public final class GameManager {
             if (secondsLeft >= 1 && secondsLeft <= 5) {
                 Sounds.countdown(server, secondsLeft);
             }
+            if (phase == GamePhase.GATHERING && (secondsLeft == 60 || secondsLeft == 30)
+                    && totalTicks > secondsLeft * 20) {
+                broadcast(server, (secondsLeft == 60 ? "1 minute" : "30 seconds") + " left to find something!");
+                Sounds.timeWarning(server);
+            }
         }
 
         if (ticksLeft <= 0) {
             switch (phase) {
                 case GATHERING -> endGathering(server);
-                case MEETING -> endMeeting(server);
+                case MEETING -> nextTurnOrEnd(server);
                 case VOTING -> finishVoting(server);
                 case GUESSING -> endGame(server, false, "The imposter ran out of time to guess!");
                 case WAITING -> {
@@ -474,18 +683,20 @@ public final class GameManager {
 
     private static void teleportToMeeting(ServerLevel level, List<ServerPlayer> players) {
         int count = players.size();
+        int meetingX = GameSettings.meetingX;
+        int meetingZ = GameSettings.meetingZ;
         for (int i = 0; i < count; i++) {
             double angle = 2 * Math.PI * i / count;
-            double x = MEETING_X + 0.5 + Math.cos(angle) * CIRCLE_RADIUS;
-            double z = MEETING_Z + 0.5 + Math.sin(angle) * CIRCLE_RADIUS;
+            double x = meetingX + 0.5 + Math.cos(angle) * CIRCLE_RADIUS;
+            double z = meetingZ + 0.5 + Math.sin(angle) * CIRCLE_RADIUS;
 
             int blockX = (int) Math.floor(x);
             int blockZ = (int) Math.floor(z);
             level.getChunk(blockX >> 4, blockZ >> 4);
             int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
 
-            double dx = (MEETING_X + 0.5) - x;
-            double dz = (MEETING_Z + 0.5) - z;
+            double dx = (meetingX + 0.5) - x;
+            double dz = (meetingZ + 0.5) - z;
             float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90f;
 
             players.get(i).teleportTo(level, x, y, z, Set.of(), yaw, 0f, true);

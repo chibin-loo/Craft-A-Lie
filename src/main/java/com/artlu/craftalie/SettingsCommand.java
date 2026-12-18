@@ -13,6 +13,7 @@ import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
+import com.artlu.craftalie.game.Config;
 import com.artlu.craftalie.game.Difficulty;
 import com.artlu.craftalie.game.GameManager;
 import com.artlu.craftalie.game.GameSettings;
@@ -25,6 +26,7 @@ import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 /** Builds "/craftalie set ..." and "/craftalie settings". */
 public final class SettingsCommand {
@@ -41,19 +43,27 @@ public final class SettingsCommand {
         // Players & timing
         set.then(intSetting("minplayers", 1, 16, () -> GameSettings.minPlayers, v -> GameSettings.minPlayers = v));
         set.then(intSetting("gather", 10, 3600, () -> GameSettings.gatherSeconds, v -> GameSettings.gatherSeconds = v));
-        set.then(intSetting("meeting", 10, 600, () -> GameSettings.meetingSeconds,
+        set.then(intSetting("meeting", 10, 900, () -> GameSettings.meetingSeconds,
                 v -> GameSettings.meetingSeconds = v));
+        set.then(enumSetting("order", GameSettings.MeetingOrder.values(),
+                () -> GameSettings.meetingOrder, v -> GameSettings.meetingOrder = v));
         set.then(intSetting("vote", 10, 300, () -> GameSettings.voteSeconds, v -> GameSettings.voteSeconds = v));
         set.then(intSetting("guess", 10, 120, () -> GameSettings.guessSeconds, v -> GameSettings.guessSeconds = v));
         set.then(intSetting("rounds", 1, 10, () -> GameSettings.totalRounds, v -> GameSettings.totalRounds = v));
         set.then(boolSetting("pvp", () -> GameSettings.allowPvp, v -> GameSettings.allowPvp = v));
+        set.then(boolSetting("hoststar", () -> GameSettings.hostStar, v -> GameSettings.hostStar = v));
+        set.then(buildSpot());
         // Words
         set.then(enumSetting("clue", GameSettings.ImposterClue.values(),
                 () -> GameSettings.imposterClue, v -> GameSettings.imposterClue = v));
+        set.then(enumSetting("words", GameSettings.WordSource.values(),
+                () -> GameSettings.wordSource, v -> GameSettings.wordSource = v));
         set.then(toggleSet("category", WordCategory.values(), GameSettings.enabledCategories));
         set.then(toggleSet("difficulty", Difficulty.values(), GameSettings.enabledDifficulties));
 
         // Kit
+        set.then(enumSetting("kit", GameSettings.KitMode.values(),
+                () -> GameSettings.kitMode, v -> GameSettings.kitMode = v));
         set.then(boolSetting("clearinventory", () -> GameSettings.clearInventoryOnGameStart,
                 v -> GameSettings.clearInventoryOnGameStart = v));
         set.then(enumSetting("pickaxe", GameSettings.PickaxeMode.values(),
@@ -84,6 +94,36 @@ public final class SettingsCommand {
             }
             return 1;
         });
+    }
+
+    /** /craftalie set spot → where you're standing; /craftalie set spot <x> <z> → those coordinates. */
+    private static LiteralArgumentBuilder<CommandSourceStack> buildSpot() {
+        DESCRIPTIONS.add(() -> "spot: " + GameSettings.meetingX + ", " + GameSettings.meetingZ);
+        return literal("spot")
+                .executes(ctx -> {
+                    if (lockedDuringGame(ctx))
+                        return 0;
+                    ServerPlayer player = ctx.getSource().getPlayer();
+                    if (player == null) {
+                        ctx.getSource().sendFailure(Component.literal("Give coordinates: /craftalie set spot <x> <z>"));
+                        return 0;
+                    }
+                    if (player.level() != ctx.getSource().getServer().overworld()) {
+                        ctx.getSource().sendFailure(Component.literal("Stand in the overworld to set the meeting spot."));
+                        return 0;
+                    }
+                    GameSettings.meetingX = (int) Math.floor(player.getX());
+                    GameSettings.meetingZ = (int) Math.floor(player.getZ());
+                    return announce(ctx, "meeting spot", GameSettings.meetingX + ", " + GameSettings.meetingZ);
+                })
+                .then(argument("x", IntegerArgumentType.integer(-30_000_000, 30_000_000))
+                        .then(argument("z", IntegerArgumentType.integer(-30_000_000, 30_000_000)).executes(ctx -> {
+                            if (lockedDuringGame(ctx))
+                                return 0;
+                            GameSettings.meetingX = IntegerArgumentType.getInteger(ctx, "x");
+                            GameSettings.meetingZ = IntegerArgumentType.getInteger(ctx, "z");
+                            return announce(ctx, "meeting spot", GameSettings.meetingX + ", " + GameSettings.meetingZ);
+                        })));
     }
 
     // ---------- Builders for each kind of setting ----------
@@ -171,6 +211,7 @@ public final class SettingsCommand {
     }
 
     private static int announce(CommandContext<CommandSourceStack> ctx, String name, String value) {
+        Config.save(ctx.getSource().getServer());
         ctx.getSource().getServer().getPlayerList().broadcastSystemMessage(
                 Component.literal("[Craft-A-Lie] " + name + " set to " + value).withStyle(ChatFormatting.GRAY), false);
         return 1;
