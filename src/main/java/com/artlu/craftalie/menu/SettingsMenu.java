@@ -333,8 +333,8 @@ public final class SettingsMenu extends ButtonMenu {
     @Override
     protected void render() {
         drawFrame();
-        ItemStack gray = Icon.filler(Items.GRAY_STAINED_GLASS_PANE);
-        ItemStack lime = Icon.filler(Items.LIME_STAINED_GLASS_PANE);
+        ItemStack gray = Icon.filler(Items.STAINED_GLASS_PANE.gray());
+        ItemStack lime = Icon.filler(Items.STAINED_GLASS_PANE.lime());
         for (int i = 9; i < 18; i++) {
             set(i, (i - 9 == tab.slot ? lime : gray).copy());
         }
@@ -454,13 +454,13 @@ public final class SettingsMenu extends ButtonMenu {
 
     private ItemStack startStopIcon() {
         if (GameManager.isRunning()) {
-            Icon icon = Icon.of(Items.RED_CONCRETE).name("■ Stop game", ChatFormatting.RED, ChatFormatting.BOLD)
+            Icon icon = Icon.of(Items.CONCRETE.red()).name("■ Stop game", ChatFormatting.RED, ChatFormatting.BOLD)
                     .line("Ends the current game for everyone", ChatFormatting.GRAY)
                     .blank();
             return (canEdit() ? icon.line("Shift-click to stop", ChatFormatting.YELLOW)
                     : icon.line("✖ Only hosts can stop the game", ChatFormatting.RED)).build();
         }
-        Icon icon = Icon.of(Items.LIME_CONCRETE).name("▶ Start game", ChatFormatting.GREEN, ChatFormatting.BOLD)
+        Icon icon = Icon.of(Items.CONCRETE.lime()).name("▶ Start game", ChatFormatting.GREEN, ChatFormatting.BOLD)
                 .line("Everyone online gets a role and a kit", ChatFormatting.GRAY)
                 .blank();
         String problem = GameManager.startProblem(server);
@@ -651,7 +651,7 @@ public final class SettingsMenu extends ButtonMenu {
                     GameSettings.enabledCategories, category));
         }
         int[] difficultySlots = { 38, 40, 42 };
-        Item[] difficultyIcons = { Items.LIME_DYE, Items.YELLOW_DYE, Items.RED_DYE };
+        Item[] difficultyIcons = { Items.DYE.lime(), Items.DYE.yellow(), Items.DYE.red() };
         String[] difficultyMeaning = { "Common things you'll find near spawn",
                 "Needs a trip: a biome, a cave, a village", "Rare, far away, or needs real know-how" };
         for (Difficulty difficulty : Difficulty.values()) {

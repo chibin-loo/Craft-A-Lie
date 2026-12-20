@@ -1,0 +1,17 @@
+{
+    "schemaVersion": 1,
+    "id": "craftalie-gametest",
+    "version": "1.0.0",
+    "name": "Craft-A-Lie game tests",
+    "environment": "*",
+    "entrypoints": {
+        "fabric-gametest": [
+            "com.artlu.craftalie.test.GameFlowTests",
+            "com.artlu.craftalie.test.SafetyAndMenuTests"
+        ]
+    },
+    "depends": {
+        "craftalie": "*",
+        "fabric-gametest-api-v1": "*"
+    }
+}

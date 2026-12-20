@@ -133,7 +133,7 @@ public abstract class ButtonMenu extends ChestMenu {
 
     /** Black top and bottom rows, empty middle (except editable slots, left alone). */
     protected final void drawFrame() {
-        ItemStack black = Icon.filler(Items.BLACK_STAINED_GLASS_PANE);
+        ItemStack black = Icon.filler(Items.STAINED_GLASS_PANE.black());
         for (int i = 0; i < SIZE; i++) {
             if (isEditable(i)) {
                 continue;

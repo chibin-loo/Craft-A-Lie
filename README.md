@@ -23,7 +23,7 @@ You need:
 - [Fabric API](https://modrinth.com/mod/fabric-api) for 26.3
 - Java 25 (the Minecraft launcher already includes this)
 
-Put `craft-a-lie-<version>.jar` and Fabric API into your `mods` folder and launch the game.
+Download `craft-a-lie-<version>.jar` from the [Releases page](https://github.com/chibin-loo/Craft-A-Lie/releases), put it and Fabric API into your `mods` folder, and launch the game.
 
 **Who needs it?** Only the person hosting: the singleplayer world you open to friends (for example with Essential), or the server. The mod adds no new blocks or items, and the settings menu is built from a normal chest screen, so everyone else can join with their usual client.
 
@@ -67,6 +67,13 @@ If you drop the star or lose it when you die, it comes back within a second. It'
 
 Between games, hosts and co-hosts keep a star of their own, and right-clicking it opens the settings menu. Turn off **Host star** on the Game tab if you'd rather not carry it.
 
+### Joining and leaving mid-game
+
+- Anyone who joins while a game is running spectates until it ends, then goes back to the game mode they had.
+- A player who drops out can rejoin and carry on with the same word.
+- If the imposter leaves, the crew wins.
+- When taking turns, someone who leaves is skipped, and the vote doesn't wait for people who have gone.
+
 ## Custom words
 
 On the **Words** tab, click **Custom words** to see your own list (it's hidden from non-hosts so it doesn't spoil the game). Click a word to change its difficulty, or shift-click to delete it.
@@ -75,11 +82,11 @@ Chest menus can't take typing, so words are added in chat. Click **Add a word** 
 
 ```
 /craftalie word add <item|block|mob|mechanic> <easy|medium|hard> Word | Hint
-/craftalie word add mob hard Copper Golem | Storage
+/craftalie word add mob hard Creaking | Pale garden
 /craftalie word add item medium Golden Carrot | Healing | gold carrot, carrots
 ```
 
-The part after a second `|` lists other spellings to accept when the imposter guesses. A word is refused if it's already in the list, or if the hint is part of the word, since that would give it away.
+The part after a second `|` lists other spellings to accept when the imposter guesses. A word is refused if it's already in the list, or if the hint is part of the word (or the word is part of the hint), since that would give it away.
 
 Set **Word source** to *Custom* to play only your words, or *Both* to mix them in.
 
@@ -190,7 +197,7 @@ For mob words you bring something linked to the mob, like leather for Cow or str
 
 **Hints** are themes, not descriptions. A hint is never one of the words and never part of the word it belongs to, and most hints are shared by several words. *Night*, for example, could mean Bed, Zombie, Skeleton, Spider or Sleeping. That way the imposter has room to bluff, and a caught imposter can't just read the answer off the hint.
 
-When the imposter guesses, case, spaces and dashes don't matter, and common alternatives are accepted (`gapple` for Golden Apple, `dog` for Wolf, `xp` for Experience).
+When the imposter guesses, case, spaces, punctuation and plurals don't matter (`Bows!` counts for Bow), and common alternatives are accepted (`gapple` for Golden Apple, `dog` for Wolf, `xp` for Experience).
 
 The full list is in [`WordList.java`](src/main/java/com/artlu/craftalie/game/WordList.java).
 
@@ -212,6 +219,15 @@ cd Craft-A-Lie
 The mod jar ends up in `build/libs/`. Use the one without `-sources` in its name. On Windows, use `gradlew.bat build`.
 
 To try it in a development copy of Minecraft, run `./gradlew runClient`.
+
+### Tests
+
+```
+./gradlew test          # unit tests: voting, word matching, custom words, the word list
+./gradlew runGameTest   # in-game tests: whole games played by fake players on a test server
+```
+
+The in-game tests (in `src/gametest`) start a headless server and play complete games with fake players. They cover every way a game can end, multiple rounds, ties and revotes, taking turns, people joining and leaving, damage and keeping the kit on death, hosts, the chest menus and the config file. `./gradlew build` runs both sets of tests before building the jar.
 
 ## License
 

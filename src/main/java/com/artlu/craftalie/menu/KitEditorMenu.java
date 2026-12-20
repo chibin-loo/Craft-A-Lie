@@ -152,8 +152,8 @@ public final class KitEditorMenu extends ButtonMenu {
 
     @Override
     protected void render() {
-        ItemStack gray = Icon.filler(Items.GRAY_STAINED_GLASS_PANE);
-        ItemStack black = Icon.filler(Items.BLACK_STAINED_GLASS_PANE);
+        ItemStack gray = Icon.filler(Items.STAINED_GLASS_PANE.gray());
+        ItemStack black = Icon.filler(Items.STAINED_GLASS_PANE.black());
         for (int i = EDIT_SLOTS; i < SIZE; i++) {
             set(i, (i < 45 ? gray : black).copy());
         }
