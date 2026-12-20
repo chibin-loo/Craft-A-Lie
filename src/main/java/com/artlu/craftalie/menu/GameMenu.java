@@ -246,7 +246,7 @@ public final class GameMenu extends ButtonMenu {
                     .line("You'll get a role next game", ChatFormatting.DARK_GRAY).build();
         }
         if (GameManager.isImposter(viewer)) {
-            return Icon.of(Items.RED_DYE).name("You're the IMPOSTER", ChatFormatting.RED, ChatFormatting.BOLD)
+            return Icon.of(Items.DYE.red()).name("You're the IMPOSTER", ChatFormatting.RED, ChatFormatting.BOLD)
                     .line(GameManager.roleText(viewer), ChatFormatting.GOLD)
                     .line("Blend in: bring something that", ChatFormatting.GRAY)
                     .line("might fit, and listen closely", ChatFormatting.GRAY)
@@ -267,7 +267,7 @@ public final class GameMenu extends ButtonMenu {
             boolean ready = GameManager.isReady(viewer.getUUID());
             int count = GameManager.readyCount(server);
             int total = GameManager.onlineParticipantCount(server);
-            return Icon.of(ready ? Items.LIME_DYE : Items.GRAY_DYE)
+            return Icon.of(ready ? Items.DYE.lime() : Items.DYE.gray())
                     .name(ready ? "Ready to move on ✔" : "Ready to move on?",
                             ready ? ChatFormatting.GREEN : ChatFormatting.WHITE)
                     .glow(ready)
@@ -382,7 +382,7 @@ public final class GameMenu extends ButtonMenu {
             }
             set(SLOT_SKIP, skip.blank().line("Shift-click (host only)", ChatFormatting.YELLOW).build());
         }
-        set(SLOT_STOP, Icon.of(Items.RED_CONCRETE).name("■ Stop game", ChatFormatting.RED, ChatFormatting.BOLD)
+        set(SLOT_STOP, Icon.of(Items.CONCRETE.red()).name("■ Stop game", ChatFormatting.RED, ChatFormatting.BOLD)
                 .line("Ends the game for everyone", ChatFormatting.GRAY)
                 .blank().line("Shift-click to stop", ChatFormatting.YELLOW).build());
         set(SLOT_SETTINGS, Icon.of(Items.COMPARATOR).name("Settings", ChatFormatting.WHITE)

@@ -77,7 +77,7 @@ public final class WordList {
             w("Brush", "Ruins", ITEM, MEDIUM),
 
             w("Ender Pearl", "The End", ITEM, HARD, "pearl", "ender pearls"),
-            w("Totem of Undying", "Raids", ITEM, HARD, "totem"),
+            w("Totem of Undying", "Raiders", ITEM, HARD, "totem"),
             w("Trident", "Ocean", ITEM, HARD),
             w("Name Tag", "Pets", ITEM, HARD),
             w("Spyglass", "Exploration", ITEM, HARD, "telescope"),
@@ -89,7 +89,7 @@ public final class WordList {
             w("Goat Horn", "Mountains", ITEM, HARD, "horn"),
 
             // ---------- Blocks ----------
-            w("Crafting Table", "Wood", BLOCK, EASY, "workbench", "crafting bench"),
+            w("Crafting Table", "Trees", BLOCK, EASY, "workbench", "crafting bench"),
             w("Furnace", "Cooking", BLOCK, EASY),
             w("Campfire", "Cooking", BLOCK, EASY),
             w("Chest", "Storage", BLOCK, EASY, "chests"),
@@ -151,7 +151,7 @@ public final class WordList {
             w("Witch", "Swamp", MOB, MEDIUM, "witches"),
             w("Frog", "Swamp", MOB, MEDIUM, "frogs"),
             w("Drowned", "Water", MOB, MEDIUM),
-            w("Pillager", "Raids", MOB, MEDIUM, "pillagers"),
+            w("Pillager", "Raiders", MOB, MEDIUM, "pillagers"),
             w("Phantom", "Flying", MOB, MEDIUM, "phantoms"),
             w("Goat", "Mountains", MOB, MEDIUM, "goats"),
             w("Camel", "Desert", MOB, MEDIUM, "camels"),

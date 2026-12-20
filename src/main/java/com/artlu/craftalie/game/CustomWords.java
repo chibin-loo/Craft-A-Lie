@@ -3,7 +3,6 @@ package com.artlu.craftalie.game;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /** Words the host added themselves. */
 public final class CustomWords {
@@ -46,14 +45,22 @@ public final class CustomWords {
         if (word.length() > 32 || hint.length() > 32) {
             throw new IllegalArgumentException("Keep the word and hint under 32 characters each.");
         }
-        if (normalize(word).contains(normalize(hint))) {
-            throw new IllegalArgumentException("The hint can't be part of the word, or it gives the word away.");
+        if (normalize(word).isEmpty() || normalize(hint).isEmpty()) {
+            throw new IllegalArgumentException("The word and hint need some letters in them.");
+        }
+        WordEntry entry = new WordEntry(word, hint, category, difficulty, List.copyOf(aliases));
+        String h = normalize(hint);
+        for (String spelling : entry.spellings()) {
+            String s = normalize(spelling);
+            if (!s.isEmpty() && (s.contains(h) || h.contains(s))) {
+                throw new IllegalArgumentException(
+                        "The hint can't be part of the word (or contain it), or it gives the word away.");
+            }
         }
         WordEntry existing = WordList.find(word);
         if (existing != null) {
             throw new IllegalArgumentException("\"" + existing.word() + "\" is already in the word list.");
         }
-        WordEntry entry = new WordEntry(word, hint, category, difficulty, List.copyOf(aliases));
         WORDS.add(entry);
         return entry;
     }
@@ -77,6 +84,6 @@ public final class CustomWords {
     }
 
     static String normalize(String text) {
-        return text.toLowerCase(Locale.ROOT).replace(" ", "").replace("_", "").replace("-", "").trim();
+        return WordEntry.normalize(text);
     }
 }

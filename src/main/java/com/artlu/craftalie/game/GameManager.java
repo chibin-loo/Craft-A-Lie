@@ -2,6 +2,7 @@ package com.artlu.craftalie.game;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +38,8 @@ public final class GameManager {
 
     /** Everyone who was online when the game started. */
     private static final Set<UUID> PARTICIPANTS = new HashSet<>();
-    /** People who joined mid-game and are watching. */
-    private static final Set<UUID> SPECTATORS = new HashSet<>();
+    /** People who joined mid-game and are watching, and the game mode to give them back. */
+    private static final Map<UUID, GameType> SPECTATORS = new HashMap<>();
 
     private static GamePhase phase = GamePhase.WAITING;
     private static int round = 0;
@@ -107,7 +108,9 @@ public final class GameManager {
         imposterName = nameOf(server, imposterId);
         round = 1;
 
-        broadcast(server, "Craft-A-Lie has started! " + GameSettings.totalRounds + " rounds — go find something!");
+        int rounds = GameSettings.totalRounds;
+        broadcast(server, "Craft-A-Lie has started! " + rounds + (rounds == 1 ? " round" : " rounds")
+                + " — go find something!");
         Sounds.gameStart(server);
         if (GameSettings.kitMode == GameSettings.KitMode.CUSTOM && CustomKit.isEmpty()) {
             broadcast(server, "The custom kit is empty, so everyone gets the standard kit this time.");
@@ -533,13 +536,15 @@ public final class GameManager {
         broadcast(server, "Craft-A-Lie has been stopped.");
     }
 
+    /** Spectators go back to the game mode they joined with (not always survival). */
     private static void restoreSpectators(MinecraftServer server) {
-        for (UUID id : SPECTATORS) {
-            ServerPlayer player = server.getPlayerList().getPlayer(id);
+        for (Map.Entry<UUID, GameType> entry : SPECTATORS.entrySet()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             if (player != null) {
-                player.setGameMode(GameType.SURVIVAL);
+                player.setGameMode(entry.getValue());
             }
         }
+        SPECTATORS.clear();
     }
 
     public static void reset() {
@@ -591,7 +596,7 @@ public final class GameManager {
                     .withStyle(ChatFormatting.YELLOW));
             revealRole(player);
         } else {
-            SPECTATORS.add(player.getUUID());
+            SPECTATORS.put(player.getUUID(), player.gameMode());
             player.setGameMode(GameType.SPECTATOR);
             player.sendSystemMessage(Component.literal(
                     "A game of Craft-A-Lie is in progress — you're spectating until the next one.")
@@ -602,6 +607,12 @@ public final class GameManager {
     public static void onLeave(ServerPlayer player, MinecraftServer server) {
         if (!isRunning()) {
             return;
+        }
+        // Their game mode is saved as they leave: give theirs back now, or
+        // they'd still be spectating when they come back after the game.
+        GameType before = SPECTATORS.remove(player.getUUID());
+        if (before != null) {
+            player.setGameMode(before);
         }
         if (player.getUUID().equals(imposterId)) {
             endGame(server, false, "The imposter left the game — crew wins!");
@@ -636,6 +647,13 @@ public final class GameManager {
 
         // If someone who wasn't ready left, everyone left may be ready now
         if (phase == GamePhase.MEETING && !SKIP_READY.isEmpty() && checkEveryoneReady(server)) {
+            return;
+        }
+
+        // The presenter left: don't make everyone wait out an empty turn
+        if (isTakingTurns() && server.getPlayerList().getPlayer(TURN_ORDER.get(turnIndex)) == null) {
+            broadcast(server, "The presenter left, so the next person is up.");
+            startTurn(server, turnIndex + 1);
             return;
         }
 

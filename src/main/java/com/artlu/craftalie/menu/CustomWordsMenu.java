@@ -143,7 +143,7 @@ public final class CustomWordsMenu extends ButtonMenu {
     @Override
     protected void render() {
         for (int i = 0; i < SIZE; i++) {
-            set(i, i >= 45 ? Icon.filler(Items.BLACK_STAINED_GLASS_PANE) : net.minecraft.world.item.ItemStack.EMPTY);
+            set(i, i >= 45 ? Icon.filler(Items.STAINED_GLASS_PANE.black()) : net.minecraft.world.item.ItemStack.EMPTY);
         }
         List<WordEntry> words = CustomWords.all();
         for (int i = 0; i < PER_PAGE; i++) {
